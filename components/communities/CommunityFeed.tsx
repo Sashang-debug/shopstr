@@ -257,9 +257,21 @@ const CommunityFeed: React.FC<CommunityFeedProps> = ({ community }) => {
 
     const topLevelPosts: CommunityPost[] = [];
     const repliesByParentId = new Map<string, CommunityPost[]>();
+    const parentIds = new Map(
+      allPosts.map((post) => [
+        post.id,
+        post.tags.find((tag) => tag[0] === "e")?.[1],
+      ])
+    );
 
     for (const post of allPosts) {
-      const parentId = post.tags.find((tag) => tag[0] === "e")?.[1];
+      // Replies are shown one level deep, so list a reply to a reply under the
+      // post that started the thread. Event ids are hashes that cover the tags,
+      // so the parents can't form a loop.
+      let parentId = parentIds.get(post.id);
+      while (parentId && parentIds.get(parentId)) {
+        parentId = parentIds.get(parentId);
+      }
 
       if (parentId) {
         if (!repliesByParentId.has(parentId)) {

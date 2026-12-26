@@ -189,6 +189,39 @@ describe("CommunityFeed", () => {
     );
   });
 
+  it("shows replies to replies in the thread, oldest first", async () => {
+    const nestedReply: CommunityPost = {
+      ...mockReplyPost,
+      id: "nested_reply_1",
+      content: "This is a reply to a reply.",
+      tags: [["e", mockReplyPost.id]],
+      created_at: 1700000004,
+    };
+    const deeperReply: CommunityPost = {
+      ...mockReplyPost,
+      id: "nested_reply_2",
+      content: "This is one level deeper.",
+      tags: [["e", nestedReply.id]],
+      created_at: 1700000005,
+    };
+    renderComponent(regularUserPubkey, [
+      mockApprovedPost,
+      deeperReply,
+      nestedReply,
+      mockReplyPost,
+    ]);
+
+    await screen.findByText(mockReplyPost.content);
+    const shown = screen
+      .getAllByText(/approved reply|reply to a reply|level deeper/)
+      .map((element) => element.textContent);
+    expect(shown).toEqual([
+      mockReplyPost.content,
+      nestedReply.content,
+      deeperReply.content,
+    ]);
+  });
+
   // --- User Role Tests: Regular User ---
   describe("for a Regular User", () => {
     it("fetches only approved posts and does not show moderator controls", async () => {
@@ -348,6 +381,32 @@ describe("CommunityFeed", () => {
           mockCommunity
         );
       });
+    });
+
+    it("allows a moderator to approve a pending reply to a reply", async () => {
+      const pendingNestedReply: NostrEvent = {
+        ...mockPendingReply,
+        id: "pending_nested_reply_1",
+        content: "This is a pending reply to a reply.",
+        tags: [["e", mockReplyPost.id]],
+      };
+      renderComponent(
+        moderatorPubkey,
+        [mockApprovedPost, mockReplyPost],
+        [pendingNestedReply]
+      );
+
+      await screen.findByText(pendingNestedReply.content);
+      fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+
+      await waitFor(() =>
+        expect(mockedCommunityModule.approveCommunityPost).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          pendingNestedReply,
+          mockCommunity
+        )
+      );
     });
 
     it("refreshes approved and pending posts when a moderator retracts an approval", async () => {
